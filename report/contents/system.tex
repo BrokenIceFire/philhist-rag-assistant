@@ -1,0 +1,121 @@
+% !TEX root = ../main.tex
+
+\chapter{系统设计与实现}
+
+本章给出系统的总体架构与各层实现细节。系统遵循一条基本设计原则：\textbf{检索与生成解耦}——Agent 的大脑本身即是大语言模型，系统只为其补充「本地资料检索」与「任务编排方法」，不引入第二个模型。这使得系统轻量、可解释、可增量更新。
+
+\section{总体架构}
+
+系统由交互层、编排层、知识层三层构成，如图~\ref{fig:arch} 所示。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+      node distance = 0.9cm,
+      box/.style = {draw, rounded corners, align=center, inner sep=6pt, font=\small, minimum width=6.2cm},
+      arr/.style = {->, thick}
+    ]
+    \node[box] (u) {用户（学生 / 社长 / 教师）};
+    \node[box, below=of u] (a) {交互层：Claude Code Agent\\（大语言模型）};
+    \node[box, below=of a] (s) {编排层：SKILL.md\\目录地图 · 任务→取用路由 · 归档约定};
+    \node[box, below=of s] (r) {检索层：book-rag\\jieba 分词 + BM25 打分};
+    \node[box, below=of r] (c) {语料层：output\_books\\15 本原著 Markdown};
+    \draw[arr] (u) -- (a);
+    \draw[arr] (a) -- (s);
+    \draw[arr] (s) -- (r);
+    \draw[arr] (r) -- (c);
+    \draw[->, dashed, thick]
+      ([xshift=0.6cm]c.east) -| ([xshift=0.6cm]a.east)
+      node[midway, right, font=\small] {回填命中段落};
+  \end{tikzpicture}
+  \caption{系统总体架构}
+  \label{fig:arch}
+\end{figure}
+
+\textbf{交互层}是 Claude Code Agent，即大语言模型本体，负责理解任务、组织回答与生成文本。\textbf{编排层}由 SKILL.md 承担，它将社团的工作方法编码为「目录地图」「任务→取用」路由表与归档约定，指导 Agent 面对不同任务时去哪取资料、按什么流程办事。\textbf{知识层}由 book-rag 检索子系统与 output\_books 原著语料构成，为 Agent 提供按关键词命中的原著段落。
+
+三者协作关系为：用户提出任务，Agent 读 SKILL.md 判断该走哪条路径；涉及原著时调用 book-rag 检索，命中段落回填到回答中。检索只负责「找到文本」，生成仍由 LLM 完成，从而在保证引用准确的同时保留大模型的表达与推理能力。
+
+\section{Skills 编排层：把学科方法编码为可执行流程}
+
+Skills 层的核心载体是 SKILL.md。它与「资料库」的本质区别在于：资料库回答「知识是什么」，而 SKILL.md 回答「遇到这类任务该怎么处理」。本系统在 SKILL.md 中编码了三类方法资产：
+
+\begin{enumerate}
+  \item \textbf{目录地图}：声明 templates（可套用范本）、reference（题库/问卷/群规）、archive（历年成品）、output\_books（原著 md）、books（原著原件）等目录的用途与「怎么用」，例如「要写东西先到 templates 取骨，改写内容」「想知去年怎么办的到 archive 查，不要当范本直接改」。
+  \item \textbf{任务→取用路由}：将「社团嘉年华」「书展」「发通知」「出题」「查原著」等高频任务映射到对应的范本与历年参考，使 Agent 面对任务时直接命中正确路径，而非漫无目的地翻找。
+  \item \textbf{归档约定}：约束新资料的存放规则与命名规范，保证方法资产可累积、不腐化。
+\end{enumerate}
+
+这一层正是「学科思维补充」的机制载体：它补充的不是原文，而是该社团/学科长期以来形成的\textbf{做事方法与工作流}。对于哲学历史这类以文本与人文活动为核心的学科，这种「方法论的显性化」价值显著——它让一名不了解社团的新成员（或一个通用模型）也能按既有规范办事。
+
+\section{检索层：jieba 分词 + BM25 关键词检索}
+
+\subsection{选型依据}
+
+在检索方案上，本文在「关键词检索（BM25）」与「向量语义检索」之间作出了明确选择。考虑到哲学历史原著术语密集且高度稳定——概念词在几十年、上百年间几乎不变，「剩余价值」「异化劳动」无论由谁发问都指向同一批文本——关键词检索在此场景下命中率高、零模型、零 GPU、结果可解释，且支持增量加书（新书进语料后重跑索引即可）\cite{robertson2009bm25}。相比之下，向量检索虽能捕捉同义改写，但需要额外的嵌入模型与向量库，成本与复杂度显著上升\cite{lewis2020rag}。
+
+据此，本文确立了「三阶梯」的检索策略，按成本从低到高依次为：
+
+\begin{enumerate}
+  \item \textbf{grep / 逐文件阅读}：精确匹配，适合已知确切词形；
+  \item \textbf{jieba + BM25}：分词后做词袋加权打分，适合概念词定位（本文落地的层级）；
+  \item \textbf{向量库（如 bge-m3 嵌入）}：语义检索，作为处理同义改写的未来扩展。
+\end{enumerate}
+
+\subsection{实现细节}
+
+检索层采用 jieba 的搜索引擎模式 \texttt{jieba.cut\_for\_search} 对文本与查询分词\cite{sun2012jieba}。该模式在精确分词的基础上进一步切分出更细粒度的词元（如「政治经济学」同时切出「政治」「经济」「政治经济学」），有利于中文查询的召回。排序采用 \texttt{rank\_bm25} 的 BM25Okapi，按词频与逆文档频率对每个段落打分，取 Top-k 返回\cite{brown2020rankbm25}。
+
+索引构建流程为：读取语料目录下全部 Markdown → 按空行切分为段落 → 过滤过短段落 → 逐段分词 → 构建 BM25 索引 → 序列化（pickle）为 index.pkl。当前索引覆盖 15 本原著、共 11\,324 个段落，检索接口支持「查询词 + Top-k」一键命中，秒级返回。
+
+\section{语料工程：三类格式的统一转换管线}
+
+原著来源形态混杂，本文针对三类格式分别建立转换路径，统一产出可检索的 Markdown，如表~\ref{tab:convert} 所示。
+
+\begin{table}[htbp]
+  \centering
+  \caption{三类格式的转换路径}
+  \label{tab:convert}
+  \begin{tabular}{lll}
+    \toprule
+    格式 & 处理方式 & 说明 \\
+    \midrule
+    epub & stdlib zipfile 解包 + HTML 清洗 & 纯标准库，无额外依赖 \\
+    文本层 PDF & pdftotext 抽取 & 依文本层直接转文本 \\
+    扫描版 PDF & pdftoppm 渲染 + RapidOCR 识别 & 图片型 PDF 需 OCR \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+其中扫描版 PDF 需先以 pdftoppm 按 200\,dpi 渲染成页图，再用 RapidOCR 逐页识别\cite{rapidocr}；对版面复杂、公式多的 PDF 亦可借助 MinerU 等文档解析工具\cite{mineru}。系统通过探测「第 50 页文本层是否为空」自动区分文本层 PDF 与扫描版 PDF，从而一条命令即可正确处理任意输入。
+
+中文清洗是保证检索质量的关键。许多转换结果在中文相邻字之间残留空格（如「学 习」），会直接破坏 jieba 分词，导致检索失效。系统统一用正则去除 CJK 字符之间的空格，并在换行处依据句末标点（。！？…」』）重拼段落，还原自然段。
+
+\section{可复用封装与脚本化}
+
+为使系统可复制到其他学科、其他 Agent，本文将全部能力收敛为三个脚本：
+
+\begin{itemize}
+  \item \texttt{rag.py}：核心命令 \texttt{index} / \texttt{search} / \texttt{convert}，负责建索引、检索、格式转换；
+  \item \texttt{install.sh}：一键配置依赖，\texttt{--ocr} 参数可选装 OCR 依赖；
+  \item \texttt{add-book.sh}：加新书一条命令——自动识别 epub/文本层 PDF/扫描版 PDF，完成转换并重建索引。
+\end{itemize}
+
+三者使用方式如代码~\ref{code:cli} 所示。
+
+\begin{codeblock}[language=bash, caption={一键配置、加新书与检索}, label=code:cli]
+# 1. 一次性配置（扫描版 PDF 再加 --ocr）
+./install.sh
+
+# 2. 加新书：自动识别类型并重建索引
+./add-book.sh 书.pdf 另一本.epub
+
+# 3. 检索
+python3 rag.py search "剩余价值" 5
+\end{codeblock}
+
+整套系统（含语料、索引、脚本、教程）被打包为自包含的压缩包，复制到目标机器后执行 \texttt{install.sh} 即可复用；加新书只需 \texttt{add-book.sh} 一条命令，无需理解内部实现。
+
+\section{小结}
+
+本章给出并实现了一个「Skills 编排 + jieba/BM25 检索 + 语料工程」三层架构的学科智能辅助系统。系统坚持检索与生成解耦、渐进式升级、脚本化封装三条原则，为下一章分析其在教学与学习中的作用提供了实现基础。

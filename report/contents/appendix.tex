@@ -1,0 +1,36 @@
+% !TEX root = ../main.tex
+
+\chapter{核心检索代码}
+
+本附录给出系统的检索核心实现——按空行切段、jieba 分词、构建 BM25 索引，以及按查询取 Top-k 段落，见代码~\ref{code:core}。完整脚本见 \texttt{book-rag/rag.py}，此处仅列检索相关部分。
+
+\begin{codeblock}[language=python, caption={检索核心：切段、分词、BM25 索引与检索}, label=code:core]
+def chunks():
+    """扫 corpus/*.md，按空行切段，返回 (docs, 分词后的段列表)。"""
+    docs, toks = [], []
+    for f in sorted(glob.glob(os.path.join(CORPUS, "*.md"))):
+        text = open(f, encoding="utf-8").read()
+        for p in text.split("\n\n"):
+            p = p.strip()
+            if len(p) < 50:
+                continue
+            docs.append({"source": os.path.basename(f), "text": p})
+            toks.append(list(jieba.cut_for_search(p)))
+    return docs, toks
+
+
+def cmd_index():
+    docs, toks = chunks()
+    pickle.dump((docs, BM25Okapi(toks)), open(INDEX, "wb"))
+    n = len(set(d["source"] for d in docs))
+    print(f"索引完成: {len(docs)} 段 / {n} 本 -> {INDEX}")
+
+
+def cmd_search(q, k=5):
+    if not os.path.exists(INDEX):
+        sys.exit("没有索引，先跑: python3 rag.py index")
+    docs, bm25 = pickle.load(open(INDEX, "rb"))
+    for d in bm25.get_top_n(list(jieba.cut_for_search(q)), docs, n=k):
+        print(f"\n== {d['source']} ==")
+        print(d["text"][:1500])
+\end{codeblock}

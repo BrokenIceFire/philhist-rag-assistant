@@ -1,0 +1,30 @@
+% !TeX encoding = UTF-8
+% !TeX TXS-program:compile = txs:///latexmk/{-pdf} -xelatex
+% 研究报告：只保留正文 + 参考文献，省略封面/摘要/目录等前置与后置部分
+\documentclass[type=master, cjk-font=none, text-font=none, math-font=none, oneside, openany]{sjtuthesis}
+
+\input{setup}
+
+\begin{document}
+
+% 标题（通用研究报告）
+\begin{center}
+  {\LARGE\bfseries 面向哲学历史学科教学的智能辅助系统研究}\\[1em]
+  {\large ——基于 Skills 与 jieba/BM25 检索的学科资料与思维补充}\\[1.5em]
+\end{center}
+
+% 正文
+\mainmatter
+\input{contents/intro}
+\input{contents/system}
+\input{contents/pedagogy}
+\input{contents/conclusion}
+
+% 参考文献
+\printbibliography[heading=bibintoc]
+
+% 附录
+\appendix
+\input{contents/appendix}
+
+\end{document}

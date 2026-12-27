@@ -1,0 +1,73 @@
+% !TEX root = ./main.tex
+
+\sjtusetup{
+  info = {%
+    zh / title    = {面向哲学历史学科教学的智能辅助系统研究},
+    en / title    = {An Intelligent Tutoring Assistant for Philosophy and History},
+    zh / keywords = {智能辅导, 检索增强生成, 学科教学, 哲学, 历史},
+    en / keywords = {intelligent tutoring, retrieval-augmented generation, subject teaching, philosophy, history},
+  },
+}
+
+% 中文字体（fandol 已从 TL2026 移除，改用系统已装的 Noto CJK SC / AR PL UKai）
+\setCJKmainfont{Noto Serif CJK SC}
+\setCJKsansfont{Noto Sans CJK SC}
+\setCJKmonofont{Noto Serif CJK SC}
+\setCJKfamilyfont{zhsong}{Noto Serif CJK SC}
+\setCJKfamilyfont{zhhei}{Noto Sans CJK SC}
+\setCJKfamilyfont{zhkai}{AR PL UKai CN}
+\NewDocumentCommand\songti{}{\CJKfamily{zhsong}}
+\NewDocumentCommand\heiti{}{\CJKfamily{zhhei}}
+\NewDocumentCommand\kaishu{}{\CJKfamily{zhkai}}
+\NewDocumentCommand\fangsong{}{\CJKfamily{zhsong}}
+
+% 页眉：去掉左侧"上海交通大学硕士学位论文"标记，仅保留右侧章节名
+\fancyhead[L]{}
+\fancyhead[LO,RE]{}
+
+% 使用 BibLaTeX 处理参考文献（GB/T 7714-2015）
+\usepackage[backend=biber,style=gb7714-2015]{biblatex}
+% 文献表字体
+\renewcommand{\bibfont}{\zihao{5}\setbaselineskip{16bp}}
+% 文献表条目间的间距
+\setlength{\bibitemsep}{3bp plus 1pt}
+% 导入参考文献数据库
+\addbibresource{refs.bib}
+
+% 三线表
+\usepackage{booktabs}
+\usepackage{multirow}
+
+% 代码环境
+\usepackage{listings}
+\lstdefinestyle{lstStyleCode}{%
+  aboveskip         = \medskipamount,
+  belowskip         = \medskipamount,
+  basicstyle        = \ttfamily\zihao{-5}\setbaselineskip{12bp},
+  commentstyle      = \slshape\color{black!60},
+  keywordstyle      = \bfseries\color{blue!50!black},
+  extendedchars     = false,
+  upquote           = true,
+  tabsize           = 2,
+  showstringspaces  = false,
+  xleftmargin       = 1em,
+  xrightmargin      = 1em,
+  breaklines        = false,
+  framexleftmargin  = 1em,
+  framexrightmargin = 1em,
+  backgroundcolor   = \color{gray!10},
+  columns           = flexible,
+  keepspaces        = true,
+}
+\lstnewenvironment{codeblock}[1][]{%
+  \lstset{style=lstStyleCode,#1}}{}
+
+% 颜色宏包
+\usepackage{xcolor}
+
+% 绘图
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning}
+
+% hyperref 宏包在最后调用
+\usepackage{hyperref}

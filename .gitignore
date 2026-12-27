@@ -1,0 +1,46 @@
+# 密钥
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# 检索索引与语料（版权书籍衍生，不入库）
+*.pkl
+book-rag/corpus/
+book-rag/sources/
+
+# 版权书籍与社团资料（不入库）
+books/
+library/
+output_books/
+archive/
+templates/
+reference/
+
+# 第三方参考与模板（不入库）
+DeepTutor/
+SJTUThesis/
+
+# 打包产物
+*.tar.gz
+*.zip
+
+# LaTeX 编译中间文件
+report/*.aux
+report/*.bbl
+report/*.bcf
+report/*.blg
+report/*.fls
+report/*.log
+report/*.out
+report/*.run.xml
+report/*.xdv
+report/*.fdb_latexmk
+report/*.synctex.gz
+
+# 系统
+.DS_Store
+Thumbs.db
